@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Coin Catch</title>
+  <style>
+    :root {
+      --bg-1: #f2b35b;
+      --bg-2: #f07167;
+      --panel: rgba(255, 255, 255, 0.85);
+      --ink: #1f2937;
+      --accent: #ffcc33;
+      --shadow: rgba(0, 0, 0, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      height: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Trebuchet MS", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: radial-gradient(circle at top, #fff3c4, #f9d78c 45%, var(--bg-1) 70%, var(--bg-2));
+      display: grid;
+      place-items: center;
+    }
+
+    .game-shell {
+      width: min(920px, 92vw);
+      background: var(--panel);
+      border-radius: 22px;
+      box-shadow: 0 18px 45px var(--shadow);
+      padding: 18px 18px 22px;
+      backdrop-filter: blur(8px);
+    }
+
+    .hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 8px 14px;
+    }
+
+    .hud h1 {
+      font-size: clamp(18px, 2.3vw, 24px);
+      margin: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .stats {
+      display: flex;
+      gap: 14px;
+      font-weight: 600;
+    }
+
+    .stat {
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 12px;
+      border-radius: 999px;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+
+    .arena {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #9bd7ff 0%, #c9f3ff 38%, #fef8da 70%, #fbe3a3 100%);
+      border: 2px solid rgba(0, 0, 0, 0.08);
+    }
+
+    canvas {
+      width: 100%;
+      height: min(520px, 62vh);
+      display: block;
+      cursor: pointer;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(4px);
+      font-size: clamp(22px, 4vw, 32px);
+      font-weight: 700;
+      text-align: center;
+      color: #1f2937;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .overlay button {
+      margin-top: 12px;
+      font: inherit;
+      font-size: 0.6em;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: none;
+      background: #1f2937;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .overlay button:focus {
+      outline: 3px solid rgba(31, 41, 55, 0.4);
+      outline-offset: 2px;
+    }
+
+    .hint {
+      text-align: center;
+      margin: 12px 0 0;
+      font-size: 0.95rem;
+      color: rgba(31, 41, 55, 0.7);
+    }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="hud">
+      <h1>Coin Catch</h1>
+      <div class="stats">
+        <div class="stat">Score: <span id="score">0</span></div>
+        <div class="stat">Lives: <span id="lives">5</span></div>
+      </div>
+    </div>
+    <div class="arena">
+      <canvas id="game"></canvas>
+      <div class="overlay" id="overlay">
+        <div>
+          <div id="overlay-title">Tap to start</div>
+          <button id="start">Play</button>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Click falling coins. Missing a coin costs a life.</p>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("score");
+    const livesEl = document.getElementById("lives");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlay-title");
+    const startButton = document.getElementById("start");
+
+    let coins = [];
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let score = 0;
+    let lives = 5;
+    let playing = false;
+    let pixelRatio = window.devicePixelRatio || 1;
+
+    const spawnInterval = 0.7;
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      pixelRatio = window.devicePixelRatio || 1;
+      canvas.width = rect.width * pixelRatio;
+      canvas.height = rect.height * pixelRatio;
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    }
+
+    function resetGame() {
+      coins = [];
+      score = 0;
+      lives = 5;
+      spawnTimer = 0;
+      lastTime = 0;
+      scoreEl.textContent = score;
+      livesEl.textContent = lives;
+    }
+
+    function spawnCoin() {
+      const rect = canvas.getBoundingClientRect();
+      const radius = 14 + Math.random() * 10;
+      const x = radius + Math.random() * (rect.width - radius * 2);
+      const speed = 80 + Math.random() * 120;
+      coins.push({ x, y: -radius, radius, speed, wobble: Math.random() * Math.PI * 2 });
+    }
+
+    function drawBackground() {
+      const { width, height } = canvas.getBoundingClientRect();
+      const bandHeight = height * 0.15;
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = "#fff3b0";
+      ctx.fillRect(0, height - bandHeight, width, bandHeight);
+      ctx.restore();
+    }
+
+    function drawCoin(coin) {
+      ctx.save();
+      ctx.translate(coin.x, coin.y);
+      ctx.rotate(Math.sin(coin.wobble) * 0.2);
+      const gradient = ctx.createRadialGradient(-coin.radius * 0.3, -coin.radius * 0.3, 4, 0, 0, coin.radius);
+      gradient.addColorStop(0, "#fff7cc");
+      gradient.addColorStop(0.5, "#ffd24d");
+      gradient.addColorStop(1, "#d79a1e");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.arc(0, 0, coin.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(133, 95, 14, 0.6)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, coin.radius * 0.6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function update(delta) {
+      spawnTimer += delta;
+      while (spawnTimer >= spawnInterval) {
+        spawnCoin();
+        spawnTimer -= spawnInterval;
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      coins.forEach((coin) => {
+        coin.y += coin.speed * delta;
+        coin.wobble += delta * 6;
+      });
+
+      const remaining = [];
+      for (const coin of coins) {
+        if (coin.y - coin.radius > rect.height) {
+          lives -= 1;
+          livesEl.textContent = lives;
+        } else {
+          remaining.push(coin);
+        }
+      }
+      coins = remaining;
+
+      if (lives <= 0) {
+        endGame();
+      }
+    }
+
+    function render() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.clearRect(0, 0, rect.width, rect.height);
+      drawBackground();
+      coins.forEach(drawCoin);
+    }
+
+    function loop(timestamp) {
+      if (!playing) {
+        return;
+      }
+      if (!lastTime) {
+        lastTime = timestamp;
+      }
+      const delta = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+      update(delta);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    function startGame() {
+      resetGame();
+      playing = true;
+      overlay.classList.add("hidden");
+      lastTime = 0;
+      requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      playing = false;
+      overlayTitle.textContent = `Game over! Score: ${score}`;
+      startButton.textContent = "Play again";
+      overlay.classList.remove("hidden");
+    }
+
+    function handleClick(event) {
+      if (!playing) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const y = event.clientY - rect.top;
+
+      for (let i = coins.length - 1; i >= 0; i -= 1) {
+        const coin = coins[i];
+        const dx = x - coin.x;
+        const dy = y - coin.y;
+        if (dx * dx + dy * dy <= coin.radius * coin.radius) {
+          coins.splice(i, 1);
+          score += 1;
+          scoreEl.textContent = score;
+          return;
+        }
+      }
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+    canvas.addEventListener("click", handleClick);
+    startButton.addEventListener("click", startGame);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) {
+        startGame();
+      }
+    });
+
+    resizeCanvas();
+    render();
+  </script>
+</body>
+</html>

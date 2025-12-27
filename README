@@ -1,0 +1,13 @@
+A minimal example of running OpenAI Codex as an MCP (Model Context Protocol) server and driving it from a Python agent using the openai-agents SDK.
+
+This repo emphasizes:
+
+Controlled subprocess orchestration (stdio MCP)
+
+Deterministic config overrides (model, sandbox, approvals)
+
+Defensive logging and protocol-level error handling
+
+End-to-end agent execution that produces real filesystem artifacts
+
+Designed to mirror the constraints you encounter when embedding LLM tools into backend services, CI jobs, or developer automation pipelines.
